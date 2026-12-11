@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8be58cb1eb34bcf3f6b989b60084a9d7",
+    "content-hash": "9ec156da9dafc0d77b2b9d115a90097d",
     "packages": [
         {
             "name": "adrenalinkin/doctrine-naming-strategy",
@@ -15354,7 +15354,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.6",
+        "php": ">=8.5",
         "ext-bcmath": "*",
         "ext-ctype": "*",
         "ext-dom": "*",
@@ -15364,8 +15364,7 @@
         "ext-libxml": "*",
         "ext-mbstring": "*",
         "ext-simplexml": "*",
-        "ext-uri": "*",
-        "ext-zstd": "*"
+        "ext-uri": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"
