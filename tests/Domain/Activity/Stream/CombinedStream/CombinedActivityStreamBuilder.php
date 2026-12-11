@@ -18,7 +18,7 @@ final class CombinedActivityStreamBuilder
     private CombinedStreamTypes $streamTypes;
     /** @var array<mixed> */
     private array $data;
-    private readonly int $maxYAxisValue = 10;
+    private int $maxYAxisValue = 10;
 
     private function __construct()
     {
