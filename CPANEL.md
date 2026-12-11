@@ -41,24 +41,47 @@ No support ticket is needed.
 
 | Requirement | Status |
 |---|---|
-| PHP 8.5 | Available in **Select PHP Version**, per domain. The account default is 8.2. |
+| PHP 8.5 | Installed (`/opt/alt/php85`). The account default is 8.2. The subdomain uses 8.5 through its `.htaccess` (see below). |
 | intl, gd, pdo_sqlite, bcmath, mbstring, dom, xml, xmlreader, xmlwriter, curl, iconv, fileinfo, sqlite3, uri | Already enabled or built in for PHP 8.5. |
 | opcache | Built into PHP 8.5. |
 | Command line | cPanel **Terminal** works, and **SSH Access** is available. |
 | zstd | Not available on this server. The fork's gzip fallback covers it. |
 
-## Installing
+## How it's installed (done 11 Dec 2026)
 
-1. **Subdomain:** in cPanel → Domains, create `dreeve.seangan.com`, with its document root at `/home/seangan/dreeve/public`.
-2. **PHP:** in Select PHP Version → Per Domain Settings, set `dreeve.seangan.com` to **8.5**.
-3. **Code:** in Terminal, run `git clone -b php85-compat https://github.com/boardtc/dreeve.git ~/dreeve`, then `cd ~/dreeve && composer install --no-dev --optimize-autoloader`. Use the PHP 8.5 binary, for example `/opt/alt/php85/usr/bin/php`, if the default `php` on the command line is 8.2.
-4. **Extra build steps** (Dreeve's Docker image does these for you):
-   - Run `php bin/console app:geography:build-countries-asset` to build the country boundary data for the heatmap and countries pages.
-   - Install `fit-tool`, needed to import Garmin .FIT files in file mode. The `php85` workflow builds a static Linux binary and saves it as the `fit-tool-linux-amd64` artifact. Upload it to `~/bin/fit-tool`, run `chmod +x` on it, and make sure `~/bin` is on the `PATH` that PHP and cron see.
-5. **Config:** create `.env.local` with `APP_ENV=prod`, `APP_URL=https://dreeve.seangan.com`, the admin login and the Strava settings (see Importing). Make `storage/` and `build/` writable.
-6. **Redirect:** in cPanel → Domains → Redirects, send `seangan.com/dreeve` to `https://dreeve.seangan.com` (permanent).
-7. **Scheduled jobs:** Docker Dreeve runs a background daemon. On cPanel, cron jobs do the same work, for example:
-   - every 15 min: `cd ~/dreeve && /opt/alt/php85/usr/bin/php bin/console app:import:strava` (or `app:import:files`)
+| Piece | Where / how |
+|---|---|
+| Subdomain | `dreeve.seangan.com`, document root `/home/seangan/dreeve/public`. AutoSSL certificate is live. |
+| Code | `/home/seangan/dreeve`, a clone of `php85-compat`. Dependencies were installed with `composer install --no-dev --optimize-autoloader --no-scripts`, using `/opt/alt/php85/usr/bin/php`. |
+| PHP 8.5 | Set in `public/.htaccess` with `AddHandler application/x-httpd-alt-php85___lsphp .php`. The PHP selector's per-domain setting needs CloudLinux Isolates, which this account doesn't have, so the handler line does it instead. The rest of the account stays on 8.2. |
+| Web routing | `public/.htaccess` sends every request that isn't a real file to `index.php`, and sets the security headers from Dreeve's Caddyfile. cPanel's own error-log block stays at the bottom. |
+| Config | `.env.local` (mode 600, not in git) sets `APP_ENV=prod`, `APP_URL`, `TZ=Europe/Dublin`, `IMPORT_MODE=files`, an empty `TRUSTED_PROXIES` and the admin login. `APP_SECRET` was generated on the server. |
+| Database | SQLite in `storage/database/`, created with `bin/console app:db:migrate`. |
+| Country data | Built with `bin/console app:geography:build-countries-asset` into `resources/countries/`. |
+| Redirect | `public_html/.htaccess`: `seangan.com/dreeve` and `www.seangan.com/dreeve` both 301 to `https://dreeve.seangan.com`. |
+| Scheduled job | `*/15 * * * *`: `app:cron:run-file-import`, guarded by `flock`, logging to `storage/cron.log`. |
+| File imports | Drop FIT/GPX/TCX files into `storage/files/watch/`. |
+
+Use the PHP 8.5 binary for every console command. The default `php` on the command line is 8.2:
+
+```
+cd ~/dreeve && /opt/alt/php85/usr/bin/php bin/console <command>
+```
+
+### Still to do
+
+1. **Admin password:** run `bin/console security:hash-password` and put the hash in `.env.local` as `ADMIN_PASSWORD_HASH='…'` (single quotes). Until then, nobody can log in to `/admin`.
+2. **fit-tool** (only for .FIT files in file mode): download the `fit-tool-linux-amd64` artifact from the `php85` workflow, upload it as `~/bin/fit-tool`, run `chmod +x` on it, and add `PATH=/home/seangan/bin:/usr/bin:/bin` at the top of the crontab.
+3. **Strava API import during the trial:** see Importing below. Switch `IMPORT_MODE=stravaApi`, then change the cron job's command to `app:cron:run-strava-import`.
+
+### Updating Dreeve later
+
+```
+cd ~/dreeve && git pull
+/opt/alt/php85/usr/bin/php /usr/local/bin/composer install --no-dev --optimize-autoloader --no-scripts
+/opt/alt/php85/usr/bin/php bin/console app:db:migrate --no-interaction
+/opt/alt/php85/usr/bin/php bin/console cache:clear
+```
 
 ### Why a subdomain and not seangan.com/dreeve
 
@@ -68,8 +91,8 @@ Dreeve doesn't fully work under a sub-path; its docs say `APP_URL` "should point
 
 Strava now only allows API access while the app owner has a Strava subscription.
 
-1. **First import, during the Strava trial (ends 9 Jan 2027):** set `IMPORT_MODE=stravaApi` with `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `STRAVA_REFRESH_TOKEN`. Get the refresh token through Dreeve's own Strava authorisation page, not the token shown on Strava's API settings page. Dreeve imports a limited number of activities per run to stay within Strava's rate limits, so let the cron job run until it has caught up.
-2. **After cancelling the subscription:** switch to `IMPORT_MODE=files`. Drop new FIT, GPX or TCX files into the `watch/` folder, either from Strava's free bulk export or straight from your Garmin. The cron job imports them.
+1. **First import, during the Strava trial (ends 9 Jan 2027):** set `IMPORT_MODE=stravaApi` in `.env.local`, and switch the cron job to `app:cron:run-strava-import`. Add `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `STRAVA_REFRESH_TOKEN`. Get the refresh token through Dreeve's own Strava authorisation page, not the token shown on Strava's API settings page. Dreeve imports a limited number of activities per run to stay within Strava's rate limits, so let the cron job run until it has caught up.
+2. **After cancelling the subscription:** switch back to `IMPORT_MODE=files` and `app:cron:run-file-import`. Drop new FIT, GPX or TCX files into `storage/files/watch/`, either from Strava's free bulk export or straight from your Garmin. The cron job imports them.
 
 Everything already imported stays in Dreeve when you switch.
 
