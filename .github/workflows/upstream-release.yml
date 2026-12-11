@@ -1,0 +1,111 @@
+# Opens an issue in this fork when Dreeve publishes a release that the fork
+# hasn't caught up with yet. GitHub can't trigger a workflow from another
+# repository's release, so this checks once a day.
+name: Watch for Dreeve releases
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only print the issue; do not open it'
+        type: boolean
+        default: true
+      tag:
+        description: 'Pretend this Dreeve tag is the latest (for testing), e.g. v5.10.0'
+        type: string
+        required: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    name: Check for a new Dreeve release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+      TAG_OVERRIDE: ${{ inputs.tag }}
+    steps:
+      - name: Find Dreeve's latest release
+        id: upstream
+        run: |
+          tag="${TAG_OVERRIDE:-$(gh release view --repo dreeveapp/dreeve --json tagName -q .tagName)}"
+          ver="${tag#v}"
+          echo "Dreeve's latest release: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether an issue is needed
+        id: decide
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+          VER: ${{ steps.upstream.outputs.ver }}
+        run: |
+          title="Move to Dreeve $TAG"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
+          if gh release list --repo "$REPO" --limit 100 --json tagName -q '.[].tagName' | grep -q "^${VER}-sh\."; then
+            echo "The fork already has a release for $TAG. Nothing to do."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          existing=$(gh issue list --repo "$REPO" --state all --limit 200 --json number,title \
+            -q ".[] | select(.title == \"$title\") | .number")
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing already exists for $TAG. Nothing to do."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open the issue
+        if: steps.decide.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+          VER: ${{ steps.upstream.outputs.ver }}
+          TITLE: ${{ steps.decide.outputs.title }}
+        run: |
+          cat > body.md <<EOF
+          Dreeve has published [$TAG](https://github.com/dreeveapp/dreeve/releases/tag/$TAG). This fork hasn't caught up yet.
+
+          The steps are in [MAINTAINING.md](https://github.com/$REPO/blob/main/shared-hosting/MAINTAINING.md).
+
+          ### Fork
+          - [ ] Rebase \`main\` onto \`$TAG\`: \`git rebase --onto $TAG <previous-upstream-tag> main\`, then \`git push --force-with-lease origin main\`
+          - [ ] \`php85\` workflow green (lint passes; no unexpected test failures; remove any known differences that now pass)
+          - [ ] Pull the \`composer.lock\` the workflow commits
+          - [ ] Tag \`$VER-sh.1\` and push it; check the \`release\` workflow publishes the zip
+
+          ### My own server
+          The server still runs the old \`php85-compat\` branch, which is newer than Dreeve v5.9.4. Move it to \`main\` only once \`main\` is at least as new, or the database would be ahead of the code.
+          - [ ] Check \`$TAG\` contains the server's code: \`git merge-base --is-ancestor 5ccb60041 $TAG && echo OK\`
+          - [ ] On the server, copy \`storage/database\` somewhere safe first
+          - [ ] \`cd ~/dreeve && git fetch origin && git checkout main && git reset --hard origin/main\`
+          - [ ] \`/opt/alt/php85/usr/bin/php \$(command -v composer) install --no-dev --optimize-autoloader\`
+          - [ ] \`/opt/alt/php85/usr/bin/php bin/console app:db:migrate\` and \`/opt/alt/php85/usr/bin/php bin/console cache:clear\`
+          - [ ] Check \`public/.htaccess\` still has the \`AddHandler ... alt-php85\` line
+          - [ ] Load the site, sign in, and check the next cron import runs (\`storage/cron.log\`)
+          - [ ] Delete the \`php85-compat\` branch from the fork
+
+          _Opened automatically by the "Watch for Dreeve releases" workflow._
+          EOF
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run. Would open: $TITLE"
+            echo "-----"
+            cat body.md
+            exit 0
+          fi
+
+          gh label create upstream-release --repo "$REPO" --color 0E8A16 \
+            --description "A new Dreeve release to catch up with" 2>/dev/null || true
+          gh issue create --repo "$REPO" --title "$TITLE" --body-file body.md \
+            --label upstream-release --assignee "$OWNER"
