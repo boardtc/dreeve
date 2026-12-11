@@ -1,13 +1,13 @@
 name: php85
 
-# Fork-only workflow: proves Dreeve runs on PHP 8.5 WITHOUT the zstd extension
-# (what this cPanel/CloudLinux host offers), without Docker.
-# Upstream's own CI runs on PHP 8.6 with zstd inside Docker.
+# Shared-hosting fork: proves Dreeve runs on PHP 8.5 WITHOUT the zstd extension and without Docker,
+# which is what typical shared hosting offers. Upstream's own CI runs on PHP 8.6 with zstd in Docker.
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches:
-      - php85-compat
+      - main
 
 concurrency:
   group: php85-${{ github.ref }}
@@ -16,25 +16,28 @@ concurrency:
 permissions:
   contents: write # only used to commit an updated composer.lock back to this branch
 
+env:
+  PHP_EXTENSIONS: bcmath, ctype, curl, dom, exif, fileinfo, gd, iconv, intl, mbstring, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, pcntl, sodium
+
 jobs:
   test:
-    name: Test on PHP 8.5 (no zstd)
+    name: Full test suite on PHP 8.5 (no zstd)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up PHP 8.5
+      - name: Set up PHP 8.5 without zstd
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: bcmath, ctype, curl, dom, exif, fileinfo, gd, iconv, intl, mbstring, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, pcntl, sodium, :zstd
+          extensions: ${{ env.PHP_EXTENSIONS }}, :zstd
           tools: composer:v2
           coverage: none
 
-      - name: Show PHP version and extensions
+      - name: Check zstd is absent
         run: |
-          php -v && php -m
+          php -v
           if php -m | grep -qi '^zstd$'; then echo '::error::zstd must be absent for this test'; exit 1; fi
 
       - name: Lint every PHP file with PHP 8.5 (lists all syntax errors)
@@ -47,6 +50,7 @@ jobs:
         run: composer update --lock --no-install --no-scripts --no-interaction --no-progress
 
       - name: Commit composer.lock if it changed
+        if: github.event_name == 'push'
         run: |
           if ! git diff --quiet composer.lock; then
             git config user.name "github-actions[bot]"
@@ -62,34 +66,55 @@ jobs:
       - name: Validate composer.json
         run: composer validate --no-check-publish
 
-      # Dreeve's Docker image builds these two separately; cPanel installs need them too.
       - name: Set up Go for fit-tool
         uses: actions/setup-go@v5
         with:
           go-version-file: docker/fit-tool/go.mod
           cache: false
 
-      - name: Build fit-tool (static Linux binary, decodes .FIT files)
+      - name: Build fit-tool (decodes .FIT files; some tests need it)
         run: |
           cd docker/fit-tool
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "$RUNNER_TEMP/fit-tool" .
           sudo install -m 0755 "$RUNNER_TEMP/fit-tool" /usr/local/bin/fit-tool
 
-      - name: Upload fit-tool for cPanel
-        uses: actions/upload-artifact@v4
-        with:
-          name: fit-tool-linux-amd64
-          path: ${{ runner.temp }}/fit-tool
-
-      - name: Build the country boundary data
+      - name: Build the country boundary data (some tests need it)
         run: php bin/console app:geography:build-countries-asset
 
       - name: Warm up the test container
         run: php bin/console cache:warmup --env=test
 
       - name: Run test suite
-        run: vendor/bin/paratest --fail-on-incomplete
+        run: vendor/bin/paratest --log-junit junit.xml || true
 
-      - name: Run PHPStan (informational)
-        continue-on-error: true
-        run: vendor/bin/phpstan analyse --no-progress
+      - name: Fail on any failure that is not a known snapshot difference
+        run: python3 shared-hosting/check-test-results.py junit.xml shared-hosting/known-test-differences.txt
+
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-php85-no-zstd
+          path: junit.xml
+          if-no-files-found: ignore
+
+  compression-with-zstd:
+    name: Compression tests on PHP 8.5 with zstd
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.5 with zstd
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: ${{ env.PHP_EXTENSIONS }}, zstd
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run the compression tests
+        run: vendor/bin/phpunit tests/Infrastructure/ValueObject/String

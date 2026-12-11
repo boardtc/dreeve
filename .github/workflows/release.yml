@@ -1,0 +1,101 @@
+name: release
+
+# Shared-hosting fork: builds a ready-to-upload zip (dependencies, country data and fit-tool included)
+# and publishes it as a GitHub release. Tags look like 5.9.4-sh.1 (Dreeve version + fork number).
+# They deliberately don't start with "v", so upstream's tag-triggered workflows don't run in this fork.
+on:
+  push:
+    tags:
+      - '[0-9]*-sh.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.5 without zstd
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, ctype, curl, dom, exif, fileinfo, gd, iconv, intl, mbstring, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, pcntl, sodium, :zstd
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies (full, to build the country data)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Build the country boundary data
+        run: php bin/console app:geography:build-countries-asset
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: docker/fit-tool/go.mod
+          cache: false
+
+      - name: Build fit-tool (static Linux binary)
+        run: |
+          cd docker/fit-tool
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "$GITHUB_WORKSPACE/bin/fit-tool" .
+          chmod +x "$GITHUB_WORKSPACE/bin/fit-tool"
+          cp "$GITHUB_WORKSPACE/bin/fit-tool" "$RUNNER_TEMP/fit-tool-linux-amd64"
+
+      - name: Reinstall production dependencies only
+        run: |
+          rm -rf vendor var
+          composer install --no-dev --optimize-autoloader --no-scripts --no-interaction --no-progress --prefer-dist
+
+      - name: Assemble the zip
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          OUT="$RUNNER_TEMP/dreeve"
+          mkdir -p "$OUT"
+          cp -a bin config migrations public resources src templates translations vendor shared-hosting \
+                composer.json composer.lock LICENSE .env "$OUT"/
+          cp .github/README.md "$OUT/README.md"
+          mkdir -p "$OUT/storage/database" "$OUT/storage/files/watch"
+          printf '%s\n' "$TAG" > "$OUT/shared-hosting/VERSION"
+          cd "$RUNNER_TEMP"
+          zip -qr "dreeve-shared-hosting-${TAG}.zip" dreeve
+          ls -lh "dreeve-shared-hosting-${TAG}.zip"
+
+      - name: Smoke test the zip on PHP 8.5 without zstd
+        run: |
+          cd "$RUNNER_TEMP" && rm -rf smoke && mkdir smoke && cd smoke
+          unzip -q "../dreeve-shared-hosting-${GITHUB_REF_NAME}.zip" && cd dreeve
+          printf 'APP_ENV=prod\nAPP_DEBUG=0\nAPP_SECRET=smoke-test\nAPP_URL=http://127.0.0.1:8080\nIMPORT_MODE=files\n' > .env.local
+          php bin/console app:db:migrate --no-interaction
+          php bin/console cache:clear
+          php -S 127.0.0.1:8080 -t public public/index.php > /dev/null 2>&1 &
+          sleep 3
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/admin/login)
+          echo "admin login page: HTTP $code"
+          test "$code" = "200"
+          ./bin/fit-tool < /dev/null > /dev/null 2>&1; test $? -ne 127
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          UPSTREAM="v${TAG%%-sh.*}"
+          cat > notes.md <<EOF
+          Dreeve **${UPSTREAM}** ([upstream release notes](https://github.com/dreeveapp/dreeve/releases/tag/${UPSTREAM})) with the shared-hosting changes, for PHP 8.5 without Docker or the zstd extension.
+
+          **Download \`dreeve-shared-hosting-${TAG}.zip\`.** It includes all PHP dependencies, the country map data and \`fit-tool\`, so no Composer is needed. Install or update by following [shared-hosting/INSTALL.md](https://github.com/boardtc/dreeve-shared-hosting/blob/${TAG}/shared-hosting/INSTALL.md).
+
+          \`fit-tool-linux-amd64\` is the same \`.FIT\` decoder on its own, for Git installs.
+
+          This is an unofficial fork, not supported by the Dreeve project.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/dreeve-shared-hosting-${TAG}.zip" \
+            "$RUNNER_TEMP/fit-tool-linux-amd64" \
+            --title "Dreeve ${UPSTREAM} for shared hosting (${TAG})" \
+            --notes-file notes.md

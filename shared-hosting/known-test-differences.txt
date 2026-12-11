@@ -1,0 +1,4 @@
+# Tests that fail on PHP 8.5 on GitHub's Ubuntu runner but not in Dreeve's Alpine Docker image.
+# They are snapshot tests whose saved HTML is re-serialised by libxml, and the two libxml builds
+# write some characters differently (e.g. "·" vs "&middot;", "[" vs "%5B"). Dreeve's pages are the same.
+# One line per test, as Class::method. The php85 workflow fails on any failure NOT listed here.

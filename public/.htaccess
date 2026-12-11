@@ -1,0 +1,23 @@
+# Dreeve (shared-hosting fork): routing for Apache and LiteSpeed.
+# See shared-hosting/INSTALL.md, step 5.
+
+# If your control panel can't set PHP 8.5 for this (sub)domain, uncomment ONE line that matches your host:
+# AddHandler application/x-httpd-alt-php85___lsphp .php   # cPanel with CloudLinux (LiteSpeed)
+# AddHandler application/x-httpd-ea-php85 .php            # cPanel with EasyApache
+
+Options -MultiViews -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Permissions-Policy "browsing-topics=()"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Send everything that isn't a real file to Dreeve.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
