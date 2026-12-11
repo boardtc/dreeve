@@ -35,6 +35,10 @@ class CreateBackupConsoleCommandTest extends ConsoleCommandTestCase
 
     public function testExecute(): void
     {
+        if (!function_exists('zstd_uncompress')) {
+            $this->markTestSkipped('Built-in backups need the zstd extension (not available on this host; use cPanel backups).');
+        }
+
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/database/dreeve.db', 'live database');
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/database/dreeve.db-wal', 'live wal');
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/files/activities/activity-1.json', 'activity');
