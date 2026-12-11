@@ -2,3 +2,54 @@
 # They are snapshot tests whose saved HTML is re-serialised by libxml, and the two libxml builds
 # write some characters differently (e.g. "·" vs "&middot;", "[" vs "%5B"). Dreeve's pages are the same.
 # One line per test, as Class::method. The php85 workflow fails on any failure NOT listed here.
+
+# Snapshot serialisation differences (libxml on Ubuntu vs Alpine)
+App\Tests\Controller\Api\Internal\DashboardWidgetRequestHandlerTest::testRender
+App\Tests\Controller\FinishSetupRequestHandlerTest::testHandleWhenNotReady
+App\Tests\Controller\Page\Activity\ActivitiesRequestHandlerTest::testRender
+App\Tests\Controller\Page\Activity\ActivityRequestHandlerTest::testItRendersTheTemplateOfTheSportType with data set "run"
+App\Tests\Controller\Page\Activity\ActivityRequestHandlerTest::testItRendersTheTemplateOfTheSportType with data set "swim"
+App\Tests\Controller\Page\Activity\ActivityRequestHandlerTest::testRender
+App\Tests\Controller\Page\Activity\ActivityRequestHandlerTest::testRenderForAVirtualRide
+App\Tests\Controller\Page\Activity\Collection\ActivityCollectionRequestHandlerTest::testRender
+App\Tests\Controller\Page\Activity\Collection\ActivityCollectionRequestHandlerTest::testRenderEvent
+App\Tests\Controller\Page\Activity\Collection\ActivityCollectionRequestHandlerTest::testRenderTrip
+App\Tests\Controller\Page\Activity\Collection\ActivityCollectionRequestHandlerTest::testRenderWithDescent
+App\Tests\Controller\Page\Activity\Collection\ActivityCollectionsRequestHandlerTest::testRender
+App\Tests\Controller\Page\BadgesRequestHandlerTest::testRender
+App\Tests\Controller\Page\BestEffort\BestEffortsHistoryRequestHandlerTest::testRender
+App\Tests\Controller\Page\BestEffort\BestEffortsRequestHandlerTest::testRender
+App\Tests\Controller\Page\Calendar\MonthRequestHandlerTest::testRender
+App\Tests\Controller\Page\Calendar\MonthRequestHandlerTest::testRenderJanuary
+App\Tests\Controller\Page\Calendar\MonthlyStatsRequestHandlerTest::testRender
+App\Tests\Controller\Page\ChallengesRequestHandlerTest::testRender
+App\Tests\Controller\Page\ChatRequestHandlerTest::testRender
+App\Tests\Controller\Page\Dashboard\DashboardRequestHandlerTest::testRender
+App\Tests\Controller\Page\Dashboard\PowerOutputRequestHandlerTest::testRender
+App\Tests\Controller\Page\Dashboard\PowerOutputRequestHandlerTest::testRenderWithMultipleActivityTypes
+App\Tests\Controller\Page\Dashboard\TrainingLoadRequestHandlerTest::testRender
+App\Tests\Controller\Page\EddingtonRequestHandlerTest::testRender
+App\Tests\Controller\Page\Gear\GearMaintenanceRequestHandlerTest::testRender
+App\Tests\Controller\Page\Gear\GearMaintenanceRequestHandlerTest::testRenderWithAComponentThatIsNotFitted
+App\Tests\Controller\Page\Gear\GearStatsRequestHandlerTest::testRender
+App\Tests\Controller\Page\Gear\RecordingDevicesRequestHandlerTest::testRender
+App\Tests\Controller\Page\HeatmapRequestHandlerTest::testRender
+App\Tests\Controller\Page\MilestonesRequestHandlerTest::testRender
+App\Tests\Controller\Page\PhotosRequestHandlerTest::testRender
+App\Tests\Controller\Page\Rewind\RewindCompareRequestHandlerTest::testRender
+App\Tests\Controller\Page\Rewind\RewindRequestHandlerTest::testRenderForASingleYear
+App\Tests\Controller\Page\Rewind\RewindRequestHandlerTest::testRenderForAllTime
+App\Tests\Controller\Page\Segment\SegmentRequestHandlerTest::testRender
+App\Tests\Controller\Page\Segment\SegmentRequestHandlerTest::testRenderWithHeartRateData
+App\Tests\Controller\Page\Segment\SegmentsRequestHandlerTest::testRender
+App\Tests\Controller\Strava\StravaOAuthRequestHandlerTest::testHandleItShouldStartAuthorization
+App\Tests\Controller\Strava\StravaOAuthRequestHandlerTest::testHandleWithCode
+App\Tests\Domain\Dashboard\Widget\GearStatsWidgetTest::testRender
+App\Tests\Domain\Dashboard\Widget\MostRecentActivityCardsWidgetTest::testRender
+App\Tests\Domain\Dashboard\Widget\MostRecentActivityCardsWidgetTest::testRenderForAnActivityWithoutAMap
+App\Tests\Domain\Dashboard\Widget\MostRecentActivityCardsWidgetTest::testRenderWithMultipleActivities
+App\Tests\Domain\Dashboard\Widget\RollingStats\RollingStatsWidgetTest::testRender
+App\Tests\Domain\Dashboard\Widget\TrainingGoals\TrainingGoalsWidgetTest::testRender
+
+# PHP 8.6 adds the error position to JSON syntax errors ("Syntax error near location 1:33"); PHP 8.5 says "Syntax error"
+App\Tests\Infrastructure\Serialization\JsonTest::testDecodeWhenInvalidJson

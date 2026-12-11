@@ -34,6 +34,7 @@ jobs:
           extensions: ${{ env.PHP_EXTENSIONS }}, :zstd
           tools: composer:v2
           coverage: none
+          ini-values: zend.assertions=1
 
       - name: Check zstd is absent
         run: |
@@ -112,6 +113,7 @@ jobs:
           extensions: ${{ env.PHP_EXTENSIONS }}, zstd
           tools: composer:v2
           coverage: none
+          ini-values: zend.assertions=1
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
