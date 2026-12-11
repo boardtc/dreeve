@@ -85,7 +85,7 @@ jobs:
         run: php bin/console cache:warmup --env=test
 
       - name: Run test suite
-        run: vendor/bin/paratest --log-junit junit.xml || true
+        run: vendor/bin/paratest --exclude-group requires-zstd --log-junit junit.xml || true
 
       - name: Fail on any failure that is not a known snapshot difference
         run: python3 shared-hosting/check-test-results.py junit.xml shared-hosting/known-test-differences.txt
@@ -116,5 +116,5 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: Run the compression tests
-        run: vendor/bin/phpunit tests/Infrastructure/ValueObject/String
+      - name: Run the compression tests with zstd
+        run: vendor/bin/phpunit --exclude-group requires-no-zstd tests/Infrastructure/ValueObject/String

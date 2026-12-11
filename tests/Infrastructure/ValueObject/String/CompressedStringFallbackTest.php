@@ -6,61 +6,89 @@ namespace App\Tests\Infrastructure\ValueObject\String;
 
 use App\Infrastructure\Exception\CorruptedData;
 use App\Infrastructure\ValueObject\String\CompressedString;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Shared-hosting fork: CompressedString falls back to gzip when the zstd extension is missing,
- * and reads both formats. The php85 workflow runs this file both with and without ext-zstd.
+ * Shared-hosting fork: CompressedString writes gzip when the zstd extension is missing, and reads both formats.
+ *
+ * Tests that depend on whether ext-zstd is installed are grouped instead of skipped, because Dreeve's
+ * phpunit.xml.dist sets failOnSkipped. The php85 workflow runs this class twice:
+ * without zstd (excluding group "requires-zstd") and with zstd (excluding group "requires-no-zstd").
  */
-class CompressedStringFallbackTest extends TestCase
+#[CoversClass(CompressedString::class)]
+final class CompressedStringFallbackTest extends TestCase
 {
     private const string GZIP_MAGIC = "\x1F\x8B";
     private const string ZSTD_MAGIC = "\x28\xB5\x2F\xFD";
-    private const string PAYLOAD = '{"activity":{"id":12345,"streams":{"heartrate":[140,145,150]}}}';
 
-    public function testReadsGzipDataWithOrWithoutZstd(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function payloads(): iterable
     {
-        $compressed = CompressedString::fromCompressed((string) gzencode(self::PAYLOAD));
-
-        $this->assertSame(self::PAYLOAD, $compressed->uncompress());
+        yield 'activity json' => ['{"activity":{"id":12345,"streams":{"heartrate":[140,145,150]}}}'];
+        yield 'empty string' => [''];
+        yield 'unicode' => ['Ráth Bhilibín 5k · 🏃 · Δt=26:03'];
+        yield 'binary bytes' => ["\x00\x01\x02\xFF\xFE".str_repeat("\x00", 64)];
+        yield 'large stream' => [json_encode(['latlng' => array_fill(0, 20_000, [53.4239, -7.9407])], JSON_THROW_ON_ERROR)];
     }
 
-    public function testWritesGzipWhenZstdIsMissing(): void
+    #[DataProvider('payloads')]
+    public function testItRoundTripsWhateverCompressionIsAvailable(string $payload): void
     {
-        if (function_exists('zstd_compress')) {
-            $this->markTestSkipped('Only applies when the zstd extension is not installed.');
-        }
+        $this->assertSame($payload, CompressedString::fromUncompressed($payload)->uncompress());
+    }
 
-        $compressed = CompressedString::fromUncompressed(self::PAYLOAD);
+    #[DataProvider('payloads')]
+    public function testItReadsGzipDataRegardlessOfZstd(string $payload): void
+    {
+        $compressed = CompressedString::fromCompressed((string) gzencode($payload));
+
+        $this->assertSame($payload, $compressed->uncompress());
+    }
+
+    #[DataProvider('payloads')]
+    #[Group('requires-no-zstd')]
+    public function testItWritesGzipWhenZstdIsMissing(string $payload): void
+    {
+        $compressed = CompressedString::fromUncompressed($payload);
 
         $this->assertStringStartsWith(self::GZIP_MAGIC, (string) $compressed);
-        $this->assertSame(self::PAYLOAD, $compressed->uncompress());
+        $this->assertSame($payload, (string) gzdecode((string) $compressed));
     }
 
-    public function testStillWritesZstdWhenZstdIsInstalled(): void
+    #[DataProvider('payloads')]
+    #[Group('requires-zstd')]
+    public function testItStillWritesZstdWhenZstdIsInstalled(string $payload): void
     {
-        if (!function_exists('zstd_compress')) {
-            $this->markTestSkipped('Only applies when the zstd extension is installed.');
-        }
-
-        $compressed = CompressedString::fromUncompressed(self::PAYLOAD);
+        $compressed = CompressedString::fromUncompressed($payload);
 
         $this->assertStringStartsWith(self::ZSTD_MAGIC, (string) $compressed);
-        $this->assertSame(self::PAYLOAD, $compressed->uncompress());
+        $this->assertSame($payload, zstd_uncompress((string) $compressed));
     }
 
-    public function testZstdDataWithoutTheExtensionGivesAClearError(): void
+    #[Group('requires-zstd')]
+    public function testItReadsZstdAndGzipSideBySide(): void
     {
-        if (function_exists('zstd_uncompress')) {
-            $this->markTestSkipped('Only applies when the zstd extension is not installed.');
-        }
+        $zstd = CompressedString::fromCompressed((string) zstd_compress('written by official Dreeve'));
+        $gzip = CompressedString::fromCompressed((string) gzencode('written on shared hosting'));
 
+        $this->assertSame('written by official Dreeve', $zstd->uncompress());
+        $this->assertSame('written on shared hosting', $gzip->uncompress());
+    }
+
+    #[Group('requires-no-zstd')]
+    public function testItExplainsWhenZstdDataCannotBeReadWithoutTheExtension(): void
+    {
         $this->expectExceptionObject(new CorruptedData('This data is zstd-compressed, but the zstd PHP extension is not installed.'));
 
         CompressedString::fromCompressed(self::ZSTD_MAGIC.'rest-of-a-zstd-frame')->uncompress();
     }
 
-    public function testCorruptGzipDataIsReportedAsCorrupted(): void
+    public function testItReportsCorruptGzipDataAsCorrupted(): void
     {
         $this->expectException(CorruptedData::class);
 

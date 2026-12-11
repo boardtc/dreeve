@@ -20,6 +20,7 @@ use App\Tests\Infrastructure\Time\Clock\PausedClock;
 use Doctrine\DBAL\Connection;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -33,12 +34,10 @@ class CreateBackupConsoleCommandTest extends ConsoleCommandTestCase
     private Filesystem $filesystem;
     private string $projectDirectory;
 
+    // Shared-hosting fork: built-in backups use zstd, so this test only runs where ext-zstd is installed.
+    #[Group('requires-zstd')]
     public function testExecute(): void
     {
-        if (!function_exists('zstd_uncompress')) {
-            $this->markTestSkipped('Built-in backups need the zstd extension (not available on this host; use cPanel backups).');
-        }
-
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/database/dreeve.db', 'live database');
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/database/dreeve.db-wal', 'live wal');
         $this->filesystem->dumpFile($this->projectDirectory.'/storage/files/activities/activity-1.json', 'activity');

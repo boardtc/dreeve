@@ -47,7 +47,7 @@ The changes are deliberately small, so they can be reapplied to each Dreeve rele
 | `composer.json` requires PHP `>=8.5` (was `>=8.6`) and no longer requires `ext-zstd` | Dreeve's only PHP 8.6 function, `clamp()`, is already covered by `symfony/polyfill-php86`, which Dreeve depends on. |
 | `CompressedString` falls back to gzip when `zstd` isn't installed, and reads either format | Lets Dreeve store activity data without the `zstd` extension. Data written either way can be read. |
 | `public/.htaccess` | Routes requests to Dreeve on Apache and LiteSpeed. The Docker image uses Caddy instead. |
-| Four test helper files and one test | They used syntax only PHP 8.6 accepts. The built-in backup test is skipped without `zstd`. |
+| Four test helper files and one test | They used syntax only PHP 8.6 accepts. The built-in backup test is grouped as `requires-zstd`, so it only runs where `zstd` is installed. |
 | `shared-hosting/`, `.github/README.md` and two workflows | This documentation, tests on PHP 8.5 **without** `zstd`, and the release build. |
 
 Every commit is checked by the full Dreeve test suite (about 4,950 tests) on PHP 8.5 without `zstd`. A few dozen snapshot tests differ only in how HTML characters are written on a different Linux (`·` vs `&middot;`). Those are listed in [`shared-hosting/known-test-differences.txt`](../shared-hosting/known-test-differences.txt), and any *other* failure fails the build. See [shared-hosting/MAINTAINING.md](../shared-hosting/MAINTAINING.md).

@@ -16,7 +16,7 @@ Keep these few and small. Each Dreeve release means reapplying them:
 
 1. **Run on PHP 8.5 without ext-zstd:** `composer.json` (PHP floor, no `ext-zstd`) and `src/Infrastructure/ValueObject/String/CompressedString.php` (gzip fallback, reads both formats).
 2. **Test builders:** drop `readonly` on properties that have defaults. PHP 8.6 allows a readonly property with a default value; PHP 8.5 doesn't.
-3. **Skip the built-in backup test without zstd.**
+3. **Built-in backup test in group `requires-zstd`:** it needs `tar --zstd`, so the no-zstd run excludes it. Tests that depend on whether zstd is installed use the groups `requires-zstd` and `requires-no-zstd`, never `markTestSkipped`, because Dreeve's `phpunit.xml.dist` sets `failOnSkipped`.
 4. **Shared-hosting files**, which upstream never touches, so they never conflict: `.github/README.md`, `.github/workflows/php85.yml`, `.github/workflows/release.yml`, `public/.htaccess`, `shared-hosting/`, and `tests/.../CompressedStringFallbackTest.php`.
 5. The `composer.lock` refresh that the `php85` workflow commits automatically.
 
