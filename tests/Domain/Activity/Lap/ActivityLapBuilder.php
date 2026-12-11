@@ -15,9 +15,9 @@ final class ActivityLapBuilder
     private ActivityLapId $lapId;
     private ActivityId $activityId;
     private int $lapNumber = 1;
-    private readonly string $name = 'test';
-    private readonly int $elapsedTimeInSeconds = 120;
-    private readonly int $movingTimeInSeconds = 110;
+    private string $name = 'test';
+    private int $elapsedTimeInSeconds = 120;
+    private int $movingTimeInSeconds = 110;
     private readonly Meter $distance;
     private MetersPerSecond $averageSpeed;
     private readonly MetersPerSecond $minAverageSpeed;

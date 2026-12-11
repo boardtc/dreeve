@@ -22,7 +22,7 @@ final class SegmentBuilder
     private float $maxGradient = 5.3;
     private bool $isFavourite = false;
     private string $deviceName = 'Polar';
-    private readonly string $countryCode = 'BE';
+    private string $countryCode = 'BE';
     private bool $detailsHaveBeenImported = false;
     private ?EncodedPolyline $polyline = null;
     private ?Coordinate $startingCoordinate = null;

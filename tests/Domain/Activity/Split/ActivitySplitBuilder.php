@@ -17,13 +17,13 @@ final class ActivitySplitBuilder
     private UnitSystem $unitSystem = UnitSystem::METRIC;
     private int $splitNumber = 1;
     private Meter $distance;
-    private readonly int $elapsedTimeInSeconds = 120;
+    private int $elapsedTimeInSeconds = 120;
     private int $movingTimeInSeconds = 110;
     private Meter $elevationDifference;
     private MetersPerSecond $averageSpeed;
     private MetersPerSecond $minAverageSpeed;
     private MetersPerSecond $maxAverageSpeed;
-    private readonly int $paceZone = 0;
+    private int $paceZone = 0;
     private ?SecPerKm $gapPaceInSecondsPerKm = null;
 
     private function __construct()
