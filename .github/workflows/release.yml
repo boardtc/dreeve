@@ -76,7 +76,11 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/admin/login)
           echo "admin login page: HTTP $code"
           test "$code" = "200"
-          ./bin/fit-tool < /dev/null > /dev/null 2>&1; test $? -ne 127
+          # fit-tool must be present, executable and runnable here (exit codes 126/127 mean it isn't).
+          test -x bin/fit-tool
+          rc=0; ./bin/fit-tool < /dev/null > /dev/null 2>&1 || rc=$?
+          echo "fit-tool exit code with no input: $rc"
+          test "$rc" -ne 126 && test "$rc" -ne 127
 
       - name: Publish the release
         env:
