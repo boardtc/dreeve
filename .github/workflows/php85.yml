@@ -1,0 +1,95 @@
+name: php85
+
+# Fork-only workflow: proves Dreeve runs on PHP 8.5 WITHOUT the zstd extension
+# (what this cPanel/CloudLinux host offers), without Docker.
+# Upstream's own CI runs on PHP 8.6 with zstd inside Docker.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - php85-compat
+
+concurrency:
+  group: php85-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # only used to commit an updated composer.lock back to this branch
+
+jobs:
+  test:
+    name: Test on PHP 8.5 (no zstd)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, ctype, curl, dom, exif, fileinfo, gd, iconv, intl, mbstring, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, pcntl, sodium, :zstd
+          tools: composer:v2
+          coverage: none
+
+      - name: Show PHP version and extensions
+        run: |
+          php -v && php -m
+          if php -m | grep -qi '^zstd$'; then echo '::error::zstd must be absent for this test'; exit 1; fi
+
+      - name: Lint every PHP file with PHP 8.5 (lists all syntax errors)
+        run: |
+          find src tests config public bin migrations -name '*.php' -print0 \
+            | xargs -0 -n1 -P4 php -d display_errors=stdout -l 2>&1 | grep -v '^No syntax errors' | tee lint.txt || true
+          if grep -q 'error' lint.txt; then echo "::error::PHP 8.5 syntax errors found"; exit 1; fi
+
+      - name: Update composer.lock for the PHP 8.5 requirements
+        run: composer update --lock --no-install --no-scripts --no-interaction --no-progress
+
+      - name: Commit composer.lock if it changed
+        run: |
+          if ! git diff --quiet composer.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add composer.lock
+            git commit -m "Update composer.lock for PHP 8.5 without zstd"
+            git push
+          fi
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish
+
+      # Dreeve's Docker image builds these two separately; cPanel installs need them too.
+      - name: Set up Go for fit-tool
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: docker/fit-tool/go.mod
+          cache: false
+
+      - name: Build fit-tool (static Linux binary, decodes .FIT files)
+        run: |
+          cd docker/fit-tool
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "$RUNNER_TEMP/fit-tool" .
+          sudo install -m 0755 "$RUNNER_TEMP/fit-tool" /usr/local/bin/fit-tool
+
+      - name: Upload fit-tool for cPanel
+        uses: actions/upload-artifact@v4
+        with:
+          name: fit-tool-linux-amd64
+          path: ${{ runner.temp }}/fit-tool
+
+      - name: Build the country boundary data
+        run: php bin/console app:geography:build-countries-asset
+
+      - name: Warm up the test container
+        run: php bin/console cache:warmup --env=test
+
+      - name: Run test suite
+        run: vendor/bin/paratest --fail-on-incomplete
+
+      - name: Run PHPStan (informational)
+        continue-on-error: true
+        run: vendor/bin/phpstan analyse --no-progress
